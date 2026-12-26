@@ -17,12 +17,14 @@ class ConversationHistory:
         self.turns.append({"role": role, "content": content, "agent": agent, "timestamp": datetime.now().isoformat()})
 
     def get_context(self, max_turns: int = 10) -> str:
+        if max_turns <= 0:
+            return ""
         recent = self.turns[-max_turns:]
         if not recent:
             return ""
         lines = ["Previous conversation:"]
         for t in recent:
-            prefix = f"[{t['agent']}]" if t.get("agent") else "[user]"
+            prefix = f"[{t['agent']}]" if t.get("agent") else f"[{t['role']}]"
             lines.append(f"  {prefix}: {t['content'][:200]}")
         return "\n".join(lines)
 
@@ -34,6 +36,14 @@ class ConversationHistory:
 
     @classmethod
     def from_dict(cls, data: list[dict]) -> "ConversationHistory":
+        if not isinstance(data, list):
+            raise ValueError("Expected a list of turns")
+        for index, turn in enumerate(data):
+            if (not isinstance(turn, dict)
+                    or not isinstance(turn.get("role"), str)
+                    or not isinstance(turn.get("content"), str)
+                    or (turn.get("agent") is not None and not isinstance(turn["agent"], str))):
+                raise ValueError(f"Invalid conversation turn at index {index}")
         h = cls()
         h.turns = data
         return h
@@ -63,6 +73,9 @@ def save_session(history: ConversationHistory, name: str = None) -> str:
     # Sanitize name to prevent path traversal
     name = name.replace("/", "_").replace("\\", "_").replace("..", "_")
     path = SESSIONS_DIR / f"{name}.json"
+    # AgentMemory stores its notes alongside the conversation files.
+    if path.name == "memory.json":
+        raise ValueError("Session name 'memory' is reserved for agent notes")
     path.write_text(json.dumps(history.to_dict(), indent=2))
     return str(path)
 
@@ -73,18 +86,18 @@ def load_session(name: str) -> ConversationHistory:
     path = SESSIONS_DIR / f"{name}.json"
     if not path.exists():
         path = SESSIONS_DIR / name
-    if not path.exists():
+    if path.name == "memory.json" or not path.is_file():
         raise FileNotFoundError(f"Session not found: {name}")
     try:
         return ConversationHistory.from_dict(json.loads(path.read_text()))
-    except (json.JSONDecodeError, KeyError) as e:
+    except ValueError as e:
         raise FileNotFoundError(f"Session file corrupted: {name} ({e})") from e
 
 
 def list_sessions() -> list[str]:
     if not SESSIONS_DIR.exists():
         return []
-    return sorted(p.stem for p in SESSIONS_DIR.glob("*.json"))
+    return sorted(p.stem for p in SESSIONS_DIR.glob("*.json") if p.name != "memory.json" and p.is_file())
 
 
 def export_session(history: ConversationHistory) -> str:
