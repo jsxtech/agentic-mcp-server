@@ -128,3 +128,35 @@ class TestSessionPersistence:
         assert "## 🧑 User" in content
         assert "question" in content
         assert "coder" in content
+
+
+def test_memory_is_reserved_for_agent_notes(sessions_dir):
+    sessions_dir.mkdir()
+    notes = sessions_dir / "memory.json"
+    notes.write_text('{"project": ["keep me"]}')
+    assert list_sessions() == []
+    for name in ("memory", "memory.json"):
+        with pytest.raises(FileNotFoundError, match="Session not found"):
+            load_session(name)
+    with pytest.raises(ValueError, match="reserved"):
+        save_session(ConversationHistory(), "memory")
+    assert notes.read_text() == '{"project": ["keep me"]}'
+
+
+@pytest.mark.parametrize("payload", [
+    '{}', '[null]', '[{"role":"user"}]', '[{"role":"user","content":42}]',
+    '[{"role":"assistant","content":"ok","agent":[]}]',
+])
+def test_invalid_turns_are_rejected_on_load(sessions_dir, payload):
+    sessions_dir.mkdir()
+    (sessions_dir / "bad.json").write_text(payload)
+    with pytest.raises(FileNotFoundError, match="corrupted"):
+        load_session("bad")
+
+
+def test_context_respects_disabled_history_and_unnamed_assistant():
+    history = ConversationHistory()
+    history.add_turn("assistant", "reply")
+    assert history.get_context(0) == ""
+    assert history.get_context(-1) == ""
+    assert "[assistant]: reply" in history.get_context()

@@ -81,7 +81,7 @@ def _cmd_health(args, history, tracker, memory):
 
 def _cmd_history(args, history, tracker, memory):
     for t in (history.turns[-20:] or [{"content": "(empty)", "agent": None}]):
-        print(f"  [{t.get('agent', 'user')}] {t['content'][:100]}")
+        print(f"  [{t.get('agent') or t.get('role', 'user')}] {t['content'][:100]}")
 
 
 def _cmd_clear(args, history, tracker, memory):
@@ -108,7 +108,12 @@ def _cmd_export(args, history, tracker, memory):
 
 
 def _cmd_save(args, history, tracker, memory):
-    print(f"  ✓ Saved to {save_session(history, args or None)}")
+    try:
+        path = save_session(history, args or None)
+    except ValueError as e:
+        print(f"  {e}")
+        return
+    print(f"  ✓ Saved to {path}")
 
 
 def _cmd_load(args, history, tracker, memory):
