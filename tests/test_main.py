@@ -115,3 +115,19 @@ class TestBatchTracking:
         tracker = TokenTracker()
         main._cmd_batch("coder a;;b;;c", h, tracker, _FakeMemory())
         assert tracker.requests == 3
+
+
+def test_history_uses_role_when_agent_is_missing(capsys):
+    history = ConversationHistory()
+    history.add_turn("user", "question")
+    history.add_turn("assistant", "reply")
+    main._handle_command("/history", history, TokenTracker(), _FakeMemory())
+    output = capsys.readouterr().out
+    assert "[user] question" in output
+    assert "[assistant] reply" in output
+
+
+def test_reserved_save_reports_local_error(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("session.SESSIONS_DIR", tmp_path)
+    assert _handle("/save memory")
+    assert "reserved" in capsys.readouterr().out
